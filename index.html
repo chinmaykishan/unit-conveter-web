@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Unit Converter</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#f4f7fb; --card:#fff; --primary:#2563eb; --danger:#ef4444; --radius:12px;
+      --gap:12px; --pad:16px; --text:#222;
+    }
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, Arial, Helvetica, sans-serif; background:var(--bg); color:var(--text); margin:0; padding:24px; display:flex; justify-content:center}
+    .container{width:100%; max-width:480px}
+    .card{background:var(--card); padding:var(--pad); border-radius:var(--radius); box-shadow:0 8px 30px rgba(20,30,60,0.06);}
+    h1{font-size:18px; margin:0 0 10px 0; text-align:center}
+    label{display:block; font-size:13px; margin-bottom:6px}
+    .row{display:flex; gap:8px; align-items:center; margin-bottom:10px}
+    input[type="number"], select{flex:1; padding:10px 12px; font-size:15px; border-radius:10px; border:1px solid #e6e9ef}
+    button{padding:10px 12px; border-radius:10px; border:0; background:var(--primary); color:white; font-weight:600; cursor:pointer}
+    .controls{display:flex; gap:10px; justify-content:space-between; margin-top:12px}
+    .muted{font-size:13px; color:#666; text-align:center; margin-top:10px}
+    .history{margin-top:12px; font-size:13px; color:#333; max-height:140px; overflow:auto; border-top:1px dashed #f0f0f0; padding-top:8px}
+
+    /* touch-friendly and responsive */
+    .swap-btn{min-width:48px; padding:8px 10px; background:#f3f4f6; color:#111; border-radius:10px}
+    .small-btn{background:#f3f4f6; color:#111; padding:8px 10px; border-radius:10px}
+
+    @media (max-width:420px){
+      body{padding:16px}
+      .card{padding:14px}
+      input[type="number"], select{font-size:16px; padding:12px}
+      h1{font-size:16px}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Unit Converter</h1>
+
+      <label for="category">Category</label>
+      <select id="category" onchange="populateUnits()">
+        <option value="length">Length</option>
+        <option value="weight">Weight</option>
+        <option value="temperature">Temperature</option>
+        <option value="volume">Volume</option>
+      </select>
+
+      <div class="row" style="margin-top:12px;">
+        <input inputmode="decimal" type="number" id="valueA" placeholder="Enter value" oninput="convert('A')" />
+        <select id="unitA" onchange="convert('A')"></select>
+      </div>
+
+      <div class="row">
+        <button class="swap-btn" onclick="swapUnits()">⇅</button>
+        <input inputmode="decimal" type="number" id="valueB" placeholder="Result" readonly />
+        <select id="unitB" onchange="convert('A')"></select>
+      </div>
+
+      <div class="controls">
+        <button class="small-btn" style="background:var(--danger); color:white" onclick="clearAll()">Clear</button>
+        <button onclick="convert('A')">Convert</button>
+      </div>
+
+      <div class="muted">Auto-converts as you type. Tap swap to reverse conversion.</div>
+      <div class="history" id="history"></div>
+    </div>
+  </div>
+
+<script>
+const units = {
+  length: {
+    "meter (m)": 1,
+    "kilometer (km)": 1000,
+    "centimeter (cm)": 0.01,
+    "millimeter (mm)": 0.001,
+    "inch (in)": 0.0254,
+    "foot (ft)": 0.3048,
+    "yard (yd)": 0.9144,
+    "mile (mi)": 1609.344
+  },
+  weight: {
+    "kilogram (kg)": 1,
+    "gram (g)": 0.001,
+    "milligram (mg)": 0.000001,
+    "pound (lb)": 0.45359237,
+    "ounce (oz)": 0.0283495231
+  },
+  temperature: {
+    "Celsius (°C)": "C",
+    "Fahrenheit (°F)": "F",
+    "Kelvin (K)": "K"
+  },
+  volume: {
+    "liter (L)": 1,
+    "milliliter (mL)": 0.001,
+    "cubic meter (m³)": 1000,
+    "US gallon (gal)": 3.78541,
+    "US fluid ounce (fl oz)": 0.0295735
+  }
+};
+
+function populateUnits(){
+  const cat = document.getElementById('category').value;
+  const uA = document.getElementById('unitA');
+  const uB = document.getElementById('unitB');
+  uA.innerHTML = ""; uB.innerHTML = "";
+  for(const key of Object.keys(units[cat])){
+    uA.add(new Option(key, key));
+    uB.add(new Option(key, key));
+  }
+  uA.selectedIndex = 0; uB.selectedIndex = 1 < uB.length ? 1 : 0;
+  convert('A');
+}
+
+function clearAll(){
+  document.getElementById('valueA').value = "";
+  document.getElementById('valueB').value = "";
+  document.getElementById('history').innerHTML = "";
+}
+
+function swapUnits(){
+  const uA = document.getElementById('unitA'), uB = document.getElementById('unitB');
+  const vA = document.getElementById('valueA'), vB = document.getElementById('valueB');
+  const tmp = uA.value; uA.value = uB.value; uB.value = tmp;
+  const tmpv = vA.value; vA.value = vB.value; vB.value = tmpv;
+  convert('A');
+}
+
+function convert(trigger){
+  const cat = document.getElementById('category').value;
+  const valA = parseFloat(document.getElementById('valueA').value);
+  const uA = document.getElementById('unitA').value;
+  const uB = document.getElementById('unitB').value;
+  const out = document.getElementById('valueB');
+
+  if(isNaN(valA)){
+    out.value = "";
+    return;
+  }
+
+  let result;
+  if(cat === 'temperature'){
+    result = convertTemperature(valA, uA, uB);
+  } else {
+    const baseA = units[cat][uA];
+    const baseB = units[cat][uB];
+    result = valA * baseA / baseB;
+  }
+  out.value = roundNumber(result, 8);
+  addHistory(`${valA} ${uA} → ${roundNumber(result, 6)} ${uB}`);
+}
+
+function convertTemperature(v, from, to){
+  let c;
+  if(units.temperature[from] === 'C') c = v;
+  else if(units.temperature[from] === 'F') c = (v - 32) * 5/9;
+  else if(units.temperature[from] === 'K') c = v - 273.15;
+  if(units.temperature[to] === 'C') return c;
+  if(units.temperature[to] === 'F') return (c * 9/5) + 32;
+  if(units.temperature[to] === 'K') return c + 273.15;
+  return c;
+}
+
+function roundNumber(x, digits){
+  if(!isFinite(x)) return "";
+  const factor = Math.pow(10, digits);
+  return Math.round(x * factor) / factor;
+}
+
+function addHistory(text){
+  const h = document.getElementById('history');
+  const p = document.createElement('div');
+  p.textContent = text;
+  p.style.padding = "6px 4px";
+  p.style.borderBottom = "1px solid #f0f0f0";
+  h.insertBefore(p, h.firstChild);
+  while(h.childNodes.length > 10) h.removeChild(h.lastChild);
+}
+
+populateUnits();
+</script>
+</body>
+</html>
